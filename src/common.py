@@ -23,19 +23,33 @@ def split_val(train):
     return rest.reset_index(drop=True), val.reset_index(drop=True)
 
 
+def fmt(f):
+    if f.denominator == 1:
+        return str(f.numerator)
+    return f"{f.numerator}/{f.denominator}"
+
+
+def fmt_decimal(f):
+    d = f.limit_denominator(10 ** 9)
+    text = format(float(d), "f") if abs(float(d)) < 1e15 else str(d)
+    text = text.rstrip("0").rstrip(".") if "." in text else text
+    return text
+
+
 def canonical(text):
-    s = str(text).strip().replace(" ", " ")
+    s = str(text).strip().replace("\u00a0", " ")
     m = re.search(NUM, s)
     if not m:
         return None
     tok = re.sub(r"\s+", "", m.group(0)) if "/" in m.group(0) else m.group(0).replace(" ", "")
     tok = tok.replace(",", ".")
-    if "/" in tok:
-        a, b = tok.split("/")
-        if int(b) == 0:
-            return None
-        f = Fraction(int(a), int(b))
-        return str(f.numerator) if f.denominator == 1 else f"{f.numerator}/{f.denominator}"
+    try:
+        if "/" in tok:
+            a, b = tok.split("/")
+            f = Fraction(a) / Fraction(b)
+            return fmt(f) if "." not in a else fmt_decimal(f)
+    except (ValueError, ZeroDivisionError):
+        return None
     if "." in tok:
         tok = tok.rstrip("0").rstrip(".")
     return tok if tok not in ("", "-") else "0"

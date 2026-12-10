@@ -1,3 +1,4 @@
+import json
 import os
 
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
@@ -30,7 +31,7 @@ def chat_text(tok, content):
     return tok.apply_chat_template([{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True)
 
 
-def generate(tok, model, contents, max_new, batch=BATCH, stop=None):
+def generate(tok, model, contents, max_new, batch=BATCH, stop=None, ckpt=None):
     texts = [chat_text(tok, c) for c in contents]
     order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
     outs = [None] * len(texts)
@@ -43,4 +44,6 @@ def generate(tok, model, contents, max_new, batch=BATCH, stop=None):
         for i, d in zip(idx, dec):
             outs[i] = d
         print("PROGRESS", start + len(idx), len(texts), flush=True)
+        if ckpt:
+            json.dump(outs, open(ckpt, "w"), ensure_ascii=False)
     return outs
