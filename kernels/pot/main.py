@@ -1,5 +1,6 @@
 import math
 import re
+from decimal import Decimal
 from fractions import Fraction
 
 import pandas as pd
@@ -51,6 +52,8 @@ def canonical(text):
     except (ValueError, ZeroDivisionError):
         return None
     if "." in tok:
+        if len(tok.split(".")[1]) > 8:
+            tok = format(Decimal(tok).quantize(Decimal("1e-6")), "f")
         tok = tok.rstrip("0").rstrip(".")
     return tok if tok not in ("", "-") else "0"
 
@@ -125,15 +128,11 @@ def generate(tok, model, contents, max_new, batch=BATCH, stop=None, ckpt=None):
     return outs
 
 
-import json
 import re
 import subprocess
 import sys
-import time
 
 
-ACTIVE = "mamay"
-RUN_TEST = True
 MAX_NEW = 100
 POT_BATCH = 8
 
@@ -159,12 +158,13 @@ EXAMPLES = [
 PRELUDE = "from fractions import Fraction\nfrom decimal import Decimal\nimport math\n"
 
 
-def make_prompt(statement):
+def make_prompt(statement, examples=None, hints=None):
     msgs = []
-    for i, (q, code) in enumerate(EXAMPLES):
+    for i, (q, code) in enumerate(examples or EXAMPLES):
         msgs.append({"role": "user", "content": (HEADER if i == 0 else "") + f"Задача: {q}"})
         msgs.append({"role": "assistant", "content": code})
-    msgs.append({"role": "user", "content": f"Задача: {statement}"})
+    tail = f"\nПідказки: {hints}" if hints else ""
+    msgs.append({"role": "user", "content": f"Задача: {statement}{tail}"})
     return msgs
 
 
@@ -181,6 +181,14 @@ def run_code(code):
         return None
     lines = [l for l in r.stdout.strip().splitlines() if l.strip()]
     return canonical(lines[-1]) if r.returncode == 0 and lines else None
+
+
+import json
+import time
+
+
+ACTIVE = "mamay"
+RUN_TEST = True
 
 
 def solve(tok, model, statements):
