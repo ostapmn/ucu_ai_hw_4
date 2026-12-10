@@ -10,6 +10,7 @@ from llm import *
 ACTIVE = "mamay"
 RUN_TEST = True
 MAX_NEW = 160
+POT_BATCH = 8
 STOP = ["\n```"]
 
 HEADER = (
@@ -55,7 +56,7 @@ def run_code(code):
 
 
 def solve(tok, model, statements):
-    raws = generate(tok, model, [make_prompt(s) for s in statements], MAX_NEW, stop=STOP)
+    raws = generate(tok, model, [make_prompt(s) for s in statements], MAX_NEW, batch=POT_BATCH, stop=STOP)
     return raws, [run_code(code_of(r)) for r in raws]
 
 

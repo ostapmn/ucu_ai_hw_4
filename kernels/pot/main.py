@@ -23,19 +23,33 @@ def split_val(train):
     return rest.reset_index(drop=True), val.reset_index(drop=True)
 
 
+def fmt(f):
+    if f.denominator == 1:
+        return str(f.numerator)
+    return f"{f.numerator}/{f.denominator}"
+
+
+def fmt_decimal(f):
+    d = f.limit_denominator(10 ** 9)
+    text = format(float(d), "f") if abs(float(d)) < 1e15 else str(d)
+    text = text.rstrip("0").rstrip(".") if "." in text else text
+    return text
+
+
 def canonical(text):
-    s = str(text).strip().replace(" ", " ")
+    s = str(text).strip().replace("\u00a0", " ")
     m = re.search(NUM, s)
     if not m:
         return None
     tok = re.sub(r"\s+", "", m.group(0)) if "/" in m.group(0) else m.group(0).replace(" ", "")
     tok = tok.replace(",", ".")
-    if "/" in tok:
-        a, b = tok.split("/")
-        if int(b) == 0:
-            return None
-        f = Fraction(int(a), int(b))
-        return str(f.numerator) if f.denominator == 1 else f"{f.numerator}/{f.denominator}"
+    try:
+        if "/" in tok:
+            a, b = tok.split("/")
+            f = Fraction(a) / Fraction(b)
+            return fmt(f) if "." not in a else fmt_decimal(f)
+    except (ValueError, ZeroDivisionError):
+        return None
     if "." in tok:
         tok = tok.rstrip("0").rstrip(".")
     return tok if tok not in ("", "-") else "0"
@@ -59,6 +73,7 @@ def per_skill(df, pred_col="pred", gold_col="answer"):
     return ok.groupby(df["skill"]).mean().round(3).to_dict()
 
 
+import json
 import os
 
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
@@ -91,7 +106,7 @@ def chat_text(tok, content):
     return tok.apply_chat_template([{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True)
 
 
-def generate(tok, model, contents, max_new, batch=BATCH, stop=None):
+def generate(tok, model, contents, max_new, batch=BATCH, stop=None, ckpt=None):
     texts = [chat_text(tok, c) for c in contents]
     order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
     outs = [None] * len(texts)
@@ -104,6 +119,8 @@ def generate(tok, model, contents, max_new, batch=BATCH, stop=None):
         for i, d in zip(idx, dec):
             outs[i] = d
         print("PROGRESS", start + len(idx), len(texts), flush=True)
+        if ckpt:
+            json.dump(outs, open(ckpt, "w"), ensure_ascii=False)
     return outs
 
 
@@ -117,6 +134,7 @@ import time
 ACTIVE = "mamay"
 RUN_TEST = True
 MAX_NEW = 160
+POT_BATCH = 8
 STOP = ["\n```"]
 
 HEADER = (
@@ -162,7 +180,7 @@ def run_code(code):
 
 
 def solve(tok, model, statements):
-    raws = generate(tok, model, [make_prompt(s) for s in statements], MAX_NEW, stop=STOP)
+    raws = generate(tok, model, [make_prompt(s) for s in statements], MAX_NEW, batch=POT_BATCH, stop=STOP)
     return raws, [run_code(code_of(r)) for r in raws]
 
 
@@ -181,6 +199,7 @@ def main():
     t = time.time()
     test = test.copy()
     test["raw"], pred = solve(tok, model, test["statement"].tolist())
+    test["pred"] = pred
     test["answer"] = pd.Series(pred, index=test.index).fillna("0")
     test[["id", "answer"]].to_csv("/kaggle/working/submission.csv", index=False)
     test.to_csv("/kaggle/working/test_raw.csv", index=False)
