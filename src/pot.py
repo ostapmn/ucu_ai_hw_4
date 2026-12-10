@@ -74,6 +74,7 @@ def main():
     t = time.time()
     test = test.copy()
     test["raw"], pred = solve(tok, model, test["statement"].tolist())
+    test["pred"] = pred
     test["answer"] = pd.Series(pred, index=test.index).fillna("0")
     test[["id", "answer"]].to_csv("/kaggle/working/submission.csv", index=False)
     test.to_csv("/kaggle/working/test_raw.csv", index=False)
