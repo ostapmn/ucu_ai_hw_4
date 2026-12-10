@@ -28,7 +28,8 @@ def load_model(name):
 
 
 def chat_text(tok, content):
-    return tok.apply_chat_template([{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True)
+    msgs = content if isinstance(content, list) else [{"role": "user", "content": content}]
+    return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
 
 
 def generate(tok, model, contents, max_new, batch=BATCH, stop=None, ckpt=None):

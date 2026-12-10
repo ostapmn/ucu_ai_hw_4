@@ -103,7 +103,8 @@ def load_model(name):
 
 
 def chat_text(tok, content):
-    return tok.apply_chat_template([{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True)
+    msgs = content if isinstance(content, list) else [{"role": "user", "content": content}]
+    return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
 
 
 def generate(tok, model, contents, max_new, batch=BATCH, stop=None, ckpt=None):
@@ -133,34 +134,38 @@ import time
 
 ACTIVE = "mamay"
 RUN_TEST = False
-MAX_NEW = 160
+MAX_NEW = 100
 POT_BATCH = 8
-STOP = ["Задача:"]
 
 HEADER = (
     "Ти розв'язуєш шкільні задачі з математики. Напиши короткий Python-код, який обчислює відповідь і друкує її через print. "
     "Використовуй Fraction з модуля fractions для дробів і Decimal з модуля decimal для десяткових чисел (десяткова кома в умові це крапка в коді). "
-    "Для остачі й цілочисельного ділення використовуй % і //. Друкуй лише число без одиниць виміру. Без коментарів і без пояснень. Після слова «Код:» напиши лише код, без markdown-розмітки.\n\n"
+    "Для остачі й цілочисельного ділення використовуй % і //. Друкуй лише число без одиниць виміру. Без коментарів і без пояснень. Відповідай лише кодом, без markdown-розмітки.\n\n"
 )
 
-EXAMPLES = (
-    "Задача: Обчисли: 26,38 - 23,3\nКод:\nfrom decimal import Decimal\nprint(Decimal('26.38') - Decimal('23.3'))\n\n"
-    "Задача: Знайди найбільший спільний дільник чисел 128 і 144.\nКод:\nimport math\nprint(math.gcd(128, 144))\n\n"
-    "Задача: Округли число 465501 до тисяч.\nКод:\nprint(round(465501 / 1000) * 1000)\n\n"
-    "Задача: Знайди середнє арифметичне чисел 10, 14 і 21.\nКод:\nfrom fractions import Fraction\nprint(Fraction(10 + 14 + 21, 3))\n\n"
-    "Задача: Розв'яжи рівняння: x : 4 = 15\nКод:\nprint(15 * 4)\n\n"
-    "Задача: Запиши в кілограмах: 3 ц 5 кг.\nКод:\nprint(3 * 100 + 5)\n\n"
-    "Задача: Переведи 2400 с у хвилини.\nКод:\nprint(2400 // 60)\n\n"
-    "Задача: Виділи цілу частину неправильного дробу 17/5.\nКод:\nprint(17 // 5)\n\n"
-    "Задача: Яхта пливе рівномірно й долає 70 км за 5 год. Знайди швидкість руху в км/год.\nКод:\nprint(70 // 5)\n\n"
-    "Задача: Скороти дріб 140/200 повністю. Який чисельник має скорочений дріб?\nКод:\nfrom fractions import Fraction\nprint(Fraction(140, 200).numerator)\n\n"
-)
+EXAMPLES = [
+    ("Обчисли: 26,38 - 23,3", "from decimal import Decimal\nprint(Decimal('26.38') - Decimal('23.3'))"),
+    ("Знайди найбільший спільний дільник чисел 128 і 144.", "import math\nprint(math.gcd(128, 144))"),
+    ("Округли число 465501 до тисяч.", "print(round(465501 / 1000) * 1000)"),
+    ("Знайди середнє арифметичне чисел 10, 14 і 21.", "from fractions import Fraction\nprint(Fraction(10 + 14 + 21, 3))"),
+    ("Розв'яжи рівняння: x : 4 = 15", "print(15 * 4)"),
+    ("Запиши в кілограмах: 3 ц 5 кг.", "print(3 * 100 + 5)"),
+    ("Переведи 2400 с у хвилини.", "print(2400 // 60)"),
+    ("Виділи цілу частину неправильного дробу 17/5.", "print(17 // 5)"),
+    ("Яхта пливе рівномірно й долає 70 км за 5 год. Знайди швидкість руху в км/год.", "print(70 // 5)"),
+    ("Скороти дріб 140/200 повністю. Який чисельник має скорочений дріб?", "from fractions import Fraction\nprint(Fraction(140, 200).numerator)"),
+]
 
 PRELUDE = "from fractions import Fraction\nfrom decimal import Decimal\nimport math\n"
 
 
 def make_prompt(statement):
-    return HEADER + EXAMPLES + f"Задача: {statement}\nКод:\n"
+    msgs = []
+    for i, (q, code) in enumerate(EXAMPLES):
+        msgs.append({"role": "user", "content": (HEADER if i == 0 else "") + f"Задача: {q}"})
+        msgs.append({"role": "assistant", "content": code})
+    msgs.append({"role": "user", "content": f"Задача: {statement}"})
+    return msgs
 
 
 def code_of(raw):
@@ -179,7 +184,7 @@ def run_code(code):
 
 
 def solve(tok, model, statements):
-    raws = generate(tok, model, [make_prompt(s) for s in statements], MAX_NEW, batch=POT_BATCH, stop=STOP)
+    raws = generate(tok, model, [make_prompt(s) for s in statements], MAX_NEW, batch=POT_BATCH)
     return raws, [run_code(code_of(r)) for r in raws]
 
 
