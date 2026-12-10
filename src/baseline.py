@@ -14,6 +14,7 @@ MODELS = {
     "mamay": "INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0",
 }
 ACTIVE = ["mamay"]
+RUN_TEST = True
 BATCH = 24
 MAX_NEW = 400
 
@@ -84,6 +85,8 @@ def main():
         else:
             del model
             torch.cuda.empty_cache()
+    if not RUN_TEST:
+        return
     acc, name, tok, model = best
     print("BEST", name, acc, flush=True)
     t = time.time()
