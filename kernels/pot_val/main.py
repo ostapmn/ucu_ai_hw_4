@@ -23,19 +23,33 @@ def split_val(train):
     return rest.reset_index(drop=True), val.reset_index(drop=True)
 
 
+def fmt(f):
+    if f.denominator == 1:
+        return str(f.numerator)
+    return f"{f.numerator}/{f.denominator}"
+
+
+def fmt_decimal(f):
+    d = f.limit_denominator(10 ** 9)
+    text = format(float(d), "f") if abs(float(d)) < 1e15 else str(d)
+    text = text.rstrip("0").rstrip(".") if "." in text else text
+    return text
+
+
 def canonical(text):
-    s = str(text).strip().replace(" ", " ")
+    s = str(text).strip().replace("\u00a0", " ")
     m = re.search(NUM, s)
     if not m:
         return None
     tok = re.sub(r"\s+", "", m.group(0)) if "/" in m.group(0) else m.group(0).replace(" ", "")
     tok = tok.replace(",", ".")
-    if "/" in tok:
-        a, b = tok.split("/")
-        if int(b) == 0:
-            return None
-        f = Fraction(int(a), int(b))
-        return str(f.numerator) if f.denominator == 1 else f"{f.numerator}/{f.denominator}"
+    try:
+        if "/" in tok:
+            a, b = tok.split("/")
+            f = Fraction(a) / Fraction(b)
+            return fmt(f) if "." not in a else fmt_decimal(f)
+    except (ValueError, ZeroDivisionError):
+        return None
     if "." in tok:
         tok = tok.rstrip("0").rstrip(".")
     return tok if tok not in ("", "-") else "0"
@@ -59,6 +73,7 @@ def per_skill(df, pred_col="pred", gold_col="answer"):
     return ok.groupby(df["skill"]).mean().round(3).to_dict()
 
 
+import json
 import os
 
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
@@ -91,7 +106,7 @@ def chat_text(tok, content):
     return tok.apply_chat_template([{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True)
 
 
-def generate(tok, model, contents, max_new, batch=BATCH):
+def generate(tok, model, contents, max_new, batch=BATCH, stop=None, ckpt=None):
     texts = [chat_text(tok, c) for c in contents]
     order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
     outs = [None] * len(texts)
@@ -99,11 +114,13 @@ def generate(tok, model, contents, max_new, batch=BATCH):
         idx = order[start:start + batch]
         enc = tok([texts[i] for i in idx], return_tensors="pt", padding=True, add_special_tokens=False).to("cuda:0")
         with torch.no_grad():
-            gen = model.generate(**enc, max_new_tokens=max_new, do_sample=False)
+            gen = model.generate(**enc, max_new_tokens=max_new, do_sample=False, stop_strings=stop, tokenizer=tok if stop else None)
         dec = tok.batch_decode(gen[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
         for i, d in zip(idx, dec):
             outs[i] = d
         print("PROGRESS", start + len(idx), len(texts), flush=True)
+        if ckpt:
+            json.dump(outs, open(ckpt, "w"), ensure_ascii=False)
     return outs
 
 
@@ -116,33 +133,40 @@ import time
 
 ACTIVE = "mamay"
 RUN_TEST = False
-MAX_NEW = 200
+MAX_NEW = 160
+POT_BATCH = 8
+STOP = ["Задача:"]
 
 HEADER = (
     "Ти розв'язуєш шкільні задачі з математики. Напиши короткий Python-код, який обчислює відповідь і друкує її через print. "
     "Використовуй Fraction з модуля fractions для дробів і Decimal з модуля decimal для десяткових чисел (десяткова кома в умові це крапка в коді). "
-    "Для остачі й цілочисельного ділення використовуй % і //. Друкуй лише число без одиниць виміру. Відповідай тільки кодом у блоці ```python.\n\n"
+    "Для остачі й цілочисельного ділення використовуй % і //. Друкуй лише число без одиниць виміру. Без коментарів і без пояснень. Після слова «Код:» напиши лише код, без markdown-розмітки.\n\n"
 )
 
 EXAMPLES = (
-    "Задача: Обчисли: 26,38 - 23,3\n```python\nfrom decimal import Decimal\nprint(Decimal('26.38') - Decimal('23.3'))\n```\n\n"
-    "Задача: Знайди найбільший спільний дільник чисел 128 і 144.\n```python\nimport math\nprint(math.gcd(128, 144))\n```\n\n"
-    "Задача: Округли число 465501 до тисяч.\n```python\nprint(round(465501 / 1000) * 1000)\n```\n\n"
-    "Задача: На складі було 603 стільці, а потім привезли ще 105 стільців. Скільки стільців стало на складі?\n```python\nprint(603 + 105)\n```\n\n"
-    "Задача: Скороти дріб 140/200 повністю. Який чисельник має скорочений дріб?\n```python\nfrom fractions import Fraction\nprint(Fraction(140, 200).numerator)\n```\n\n"
+    "Задача: Обчисли: 26,38 - 23,3\nКод:\nfrom decimal import Decimal\nprint(Decimal('26.38') - Decimal('23.3'))\n\n"
+    "Задача: Знайди найбільший спільний дільник чисел 128 і 144.\nКод:\nimport math\nprint(math.gcd(128, 144))\n\n"
+    "Задача: Округли число 465501 до тисяч.\nКод:\nprint(round(465501 / 1000) * 1000)\n\n"
+    "Задача: Знайди середнє арифметичне чисел 10, 14 і 21.\nКод:\nfrom fractions import Fraction\nprint(Fraction(10 + 14 + 21, 3))\n\n"
+    "Задача: Розв'яжи рівняння: x : 4 = 15\nКод:\nprint(15 * 4)\n\n"
+    "Задача: Запиши в кілограмах: 3 ц 5 кг.\nКод:\nprint(3 * 100 + 5)\n\n"
+    "Задача: Переведи 2400 с у хвилини.\nКод:\nprint(2400 // 60)\n\n"
+    "Задача: Виділи цілу частину неправильного дробу 17/5.\nКод:\nprint(17 // 5)\n\n"
+    "Задача: Яхта пливе рівномірно й долає 70 км за 5 год. Знайди швидкість руху в км/год.\nКод:\nprint(70 // 5)\n\n"
+    "Задача: Скороти дріб 140/200 повністю. Який чисельник має скорочений дріб?\nКод:\nfrom fractions import Fraction\nprint(Fraction(140, 200).numerator)\n\n"
 )
 
 PRELUDE = "from fractions import Fraction\nfrom decimal import Decimal\nimport math\n"
 
 
 def make_prompt(statement):
-    return HEADER + EXAMPLES + f"Задача: {statement}\n```python\n"
+    return HEADER + EXAMPLES + f"Задача: {statement}\nКод:\n"
 
 
 def code_of(raw):
-    m = re.search(r"```python\s*(.*?)```", raw, re.S)
-    code = m.group(1) if m else raw.split("```")[0]
-    return code.strip()
+    text = raw.split("Задача:")[0]
+    m = re.search(r"```(?:python)?\s*(.*?)(?:```|$)", text, re.S)
+    return (m.group(1) if m else text).strip()
 
 
 def run_code(code):
@@ -155,7 +179,7 @@ def run_code(code):
 
 
 def solve(tok, model, statements):
-    raws = generate(tok, model, [make_prompt(s) for s in statements], MAX_NEW)
+    raws = generate(tok, model, [make_prompt(s) for s in statements], MAX_NEW, batch=POT_BATCH, stop=STOP)
     return raws, [run_code(code_of(r)) for r in raws]
 
 
@@ -174,6 +198,7 @@ def main():
     t = time.time()
     test = test.copy()
     test["raw"], pred = solve(tok, model, test["statement"].tolist())
+    test["pred"] = pred
     test["answer"] = pd.Series(pred, index=test.index).fillna("0")
     test[["id", "answer"]].to_csv("/kaggle/working/submission.csv", index=False)
     test.to_csv("/kaggle/working/test_raw.csv", index=False)
