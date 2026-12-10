@@ -8,7 +8,8 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 mods = [m for m in ("common", "llm") if m == "common" or "from llm import" in open(f"{root}/src/{name}.py").read()]
 body = open(f"{root}/src/{name}.py").read().replace("from common import *\n", "").replace("from llm import *\n", "")
 common = "\n\n".join(open(f"{root}/src/{m}.py").read() for m in mods)
-body = body.replace("RUN_TEST = True", "RUN_TEST = False") if variant.endswith("_val") else body
+body = body.replace("RUN_TEST = True", "RUN_TEST = False") if "_val" in variant else body
+body = body.replace('ACTIVE = ["mamay"]', 'ACTIVE = ["gemma"]') if "gemma" in variant else body
 out = f"{root}/kernels/{variant}"
 os.makedirs(out, exist_ok=True)
 open(f"{out}/main.py", "w").write(common + "\n\n" + body)
