@@ -1,0 +1,46 @@
+import os
+
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+
+import kagglehub
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+MODELS = {
+    "gemma": "google/gemma-3/transformers/gemma-3-4b-it",
+    "mamay": "INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0",
+}
+BATCH = 24
+
+
+def path_of(name):
+    ref = MODELS.get(name, name)
+    return kagglehub.model_download(ref) if ref.startswith("google/") else ref
+
+
+def load_model(name):
+    path = path_of(name)
+    tok = AutoTokenizer.from_pretrained(path)
+    tok.padding_side = "left"
+    model = AutoModelForCausalLM.from_pretrained(path, torch_dtype=torch.float32, device_map="auto", max_memory={0: "6GiB", 1: "10GiB"})
+    return tok, model
+
+
+def chat_text(tok, content):
+    return tok.apply_chat_template([{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True)
+
+
+def generate(tok, model, contents, max_new, batch=BATCH):
+    texts = [chat_text(tok, c) for c in contents]
+    order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+    outs = [None] * len(texts)
+    for start in range(0, len(order), batch):
+        idx = order[start:start + batch]
+        enc = tok([texts[i] for i in idx], return_tensors="pt", padding=True, add_special_tokens=False).to("cuda:0")
+        with torch.no_grad():
+            gen = model.generate(**enc, max_new_tokens=max_new, do_sample=False)
+        dec = tok.batch_decode(gen[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
+        for i, d in zip(idx, dec):
+            outs[i] = d
+        print("PROGRESS", start + len(idx), len(texts), flush=True)
+    return outs
