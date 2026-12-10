@@ -60,7 +60,10 @@ def per_skill(df, pred_col="pred", gold_col="answer"):
 
 
 import json
+import os
 import time
+
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
 import kagglehub
 import torch
@@ -71,7 +74,7 @@ MODELS = {
     "mamay": "INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0",
 }
 ACTIVE = ["mamay"]
-BATCH = 48
+BATCH = 24
 MAX_NEW = 400
 
 SYSTEM = (
@@ -91,7 +94,7 @@ def load_model(name):
     path = path_of(name)
     tok = AutoTokenizer.from_pretrained(path)
     tok.padding_side = "left"
-    model = AutoModelForCausalLM.from_pretrained(path, torch_dtype=torch.float32, device_map="auto")
+    model = AutoModelForCausalLM.from_pretrained(path, torch_dtype=torch.float32, device_map="auto", max_memory={0: "6GiB", 1: "10GiB"})
     return tok, model
 
 
