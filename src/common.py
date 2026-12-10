@@ -1,5 +1,6 @@
 import math
 import re
+from decimal import Decimal
 from fractions import Fraction
 
 import pandas as pd
@@ -51,6 +52,8 @@ def canonical(text):
     except (ValueError, ZeroDivisionError):
         return None
     if "." in tok:
+        if len(tok.split(".")[1]) > 8:
+            tok = format(Decimal(tok).quantize(Decimal("1e-6")), "f")
         tok = tok.rstrip("0").rstrip(".")
     return tok if tok not in ("", "-") else "0"
 

@@ -15,7 +15,7 @@ def read(path):
 
 def pot_pred(df):
     col = "pred" if "pred" in df.columns else "answer"
-    return df[col].where(df[col] != "", None)
+    return df[col].map(lambda x: c.canonical(x) if x != "" else None)
 
 
 def cot_pred(df):
