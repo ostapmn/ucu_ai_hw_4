@@ -6,44 +6,40 @@ import pandas as pd
 sys.path.insert(0, "src")
 import common as c
 
-COT_VAL, POT_VAL, COT_TEST, POT_TEST, OUT = sys.argv[1:6]
+POT_VAL, COT_VAL, POT_TEST, COT_TEST, OUT = sys.argv[1:6]
+
+
+def read(path):
+    return pd.read_csv(path, dtype=str, keep_default_na=False)
+
+
+def pot_pred(df):
+    col = "pred" if "pred" in df.columns else "answer"
+    return df[col].where(df[col] != "", None)
 
 
 def cot_pred(df):
     return df["raw"].map(c.extract)
 
 
-def pot_pred(df):
-    col = "pred" if "pred" in df.columns else "answer"
-    return df[col].map(lambda x: None if pd.isna(x) else str(x))
+pot_val, cot_val = read(POT_VAL), read(COT_VAL)
+gold = pot_val["answer"].map(c.canonical)
+ok_pot = (pot_pred(pot_val) == gold).groupby(pot_val["skill"]).mean()
+ok_cot = (cot_pred(cot_val) == gold).groupby(cot_val["skill"]).mean()
+plan = {k: ("cot" if ok_cot[k] > ok_pot[k] else "pot") for k in ok_pot.index}
+print("PLAN cot skills", [k for k, v in plan.items() if v == "cot"])
 
-
-def choose(cot_val, pot_val):
-    ok_cot = (cot_pred(cot_val) == cot_val["answer"].map(c.canonical)).groupby(cot_val["skill"]).mean()
-    ok_pot = (pot_pred(pot_val) == pot_val["answer"].map(c.canonical)).groupby(pot_val["skill"]).mean()
-    return {k: ("pot" if ok_pot[k] > ok_cot[k] else "cot") for k in ok_cot.index}, ok_cot, ok_pot
-
-
-def merge(df_cot, df_pot, plan):
-    cot, pot = cot_pred(df_cot), pot_pred(df_pot)
-    out = []
-    for i in range(len(df_cot)):
-        first, second = (pot[i], cot[i]) if plan[df_cot["skill"][i]] == "pot" else (cot[i], pot[i])
-        pick = first if first not in (None, "") and not pd.isna(first) else second
-        out.append("0" if pick in (None, "") or pd.isna(pick) else pick)
-    return out
-
-
-cot_val, pot_val = pd.read_csv(COT_VAL, dtype=str, keep_default_na=False), pd.read_csv(POT_VAL, dtype=str, keep_default_na=False)
-plan, ok_cot, ok_pot = choose(cot_val, pot_val)
-cot_val["hyb"] = merge(cot_val, pot_val, plan)
-hyb_acc = (cot_val["hyb"] == cot_val["answer"].map(c.canonical)).mean()
-print("PLAN", json.dumps(plan, ensure_ascii=False))
-print("VAL cot", round(ok_cot.mean(), 3), "pot", round(ok_pot.mean(), 3), "hybrid(optimistic)", round(hyb_acc, 4))
-
-t_cot = pd.read_csv(COT_TEST, dtype=str, keep_default_na=False)
-t_pot = pd.read_csv(POT_TEST, dtype=str, keep_default_na=False)
-assert (t_cot["id"] == t_pot["id"]).all()
-sub = pd.DataFrame({"id": t_cot["id"], "answer": merge(t_cot, t_pot, plan)})
+pot_t, cot_t = read(POT_TEST), read(COT_TEST)
+cot_map = dict(zip(cot_t["id"], cot_pred(cot_t)))
+pot_map = dict(zip(pot_t["id"], pot_pred(pot_t)))
+answers = []
+for i, skill in zip(pot_t["id"], pot_t["skill"]):
+    first, second = (cot_map.get(i), pot_map[i]) if plan[skill] == "cot" else (pot_map[i], cot_map.get(i))
+    pick = first if first else second
+    answers.append(pick if pick else "0")
+sub = pd.DataFrame({"id": pot_t["id"], "answer": answers})
+sample = read("data/sample_submission.csv")
+sub = sample[["id"]].merge(sub, on="id", how="left")
+sub["answer"] = sub["answer"].fillna("0")
 sub.to_csv(OUT, index=False)
-print("WROTE", OUT, len(sub), sub["answer"].eq("0").sum())
+print("WROTE", OUT, len(sub), "zeros", int((sub["answer"] == "0").sum()))
