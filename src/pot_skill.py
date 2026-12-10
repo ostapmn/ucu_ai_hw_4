@@ -7,8 +7,20 @@ from pot_lib import *
 
 ACTIVE = "mamay"
 RUN_TEST = True
-WEAK = ["D-MUL10", "F-MIXED", "F-REDUCE", "P-PCT", "U-LEN", "U-MASS"]
+WEAK = ["D-MUL10", "F-MIXED"]
 SHOTS = 6
+FR = "from fractions import Fraction\n"
+EXTRA = {
+    "D-MUL10": [
+        ("Обчисли: 391 : 100", FR + "print(Fraction(391, 100))"),
+        ("Обчисли: 3,25 : 10", "from decimal import Decimal\nprint(Decimal('3.25') / 10)"),
+        ("Обчисли: 6 : 10", FR + "print(Fraction(6, 10))"),
+    ],
+    "F-MIXED": [
+        ("Запиши неправильний дріб 23/4 мішаним числом. Яка в нього дробова частина?", FR + "print(Fraction(23 % 4, 4))"),
+        ("Запиши неправильний дріб 17/6 мішаним числом. Яка в нього дробова частина?", FR + "print(Fraction(17 % 6, 6))"),
+    ],
+}
 OUT = "/kaggle/working"
 
 
@@ -31,7 +43,7 @@ def shots_for(good):
     out = {}
     for skill, g in good.groupby("skill"):
         g = g.drop_duplicates("code").sample(min(SHOTS, len(g)), random_state=SEED)
-        out[skill] = list(zip(g["statement"], g["code"]))
+        out[skill] = EXTRA.get(skill, []) + list(zip(g["statement"], g["code"]))
     return out
 
 
