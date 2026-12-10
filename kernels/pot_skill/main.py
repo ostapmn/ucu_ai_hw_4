@@ -114,8 +114,14 @@ def generate(tok, model, contents, max_new, batch=BATCH, stop=None, ckpt=None):
     texts = [chat_text(tok, c) for c in contents]
     order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
     outs = [None] * len(texts)
+    if ckpt and os.path.exists(ckpt):
+        saved = json.load(open(ckpt))
+        if len(saved) == len(outs):
+            outs = saved
     for start in range(0, len(order), batch):
         idx = order[start:start + batch]
+        if all(outs[i] is not None for i in idx):
+            continue
         enc = tok([texts[i] for i in idx], return_tensors="pt", padding=True, add_special_tokens=False).to("cuda:0")
         with torch.no_grad():
             gen = model.generate(**enc, max_new_tokens=max_new, do_sample=False, stop_strings=stop, tokenizer=tok if stop else None)
@@ -191,6 +197,7 @@ ACTIVE = "mamay"
 RUN_TEST = True
 WEAK = ["D-MUL10", "F-MIXED", "F-REDUCE", "P-PCT", "U-LEN", "U-MASS"]
 SHOTS = 6
+OUT = "/kaggle/working"
 
 
 def pred_of(raws):
@@ -200,7 +207,7 @@ def pred_of(raws):
 def mine(tok, model, rest):
     rows = rest[rest["skill"].isin(WEAK)].reset_index(drop=True)
     prompts = [make_prompt(r.statement, hints=" ".join(json.loads(r.hints))) for r in rows.itertuples()]
-    raws = generate(tok, model, prompts, MAX_NEW, batch=POT_BATCH)
+    raws = generate(tok, model, prompts, MAX_NEW, batch=POT_BATCH, ckpt=OUT + "/ck_mine.json")
     rows["code"] = [code_of(r) for r in raws]
     rows["pred"] = pred_of(raws)
     good = rows[rows["pred"] == rows["answer"].map(canonical)]
@@ -216,9 +223,9 @@ def shots_for(good):
     return out
 
 
-def solve(tok, model, df, shots):
+def solve(tok, model, df, shots, ckpt):
     prompts = [make_prompt(r.statement, examples=shots.get(r.skill)) for r in df.itertuples()]
-    raws = generate(tok, model, prompts, MAX_NEW, batch=POT_BATCH)
+    raws = generate(tok, model, prompts, MAX_NEW, batch=POT_BATCH, ckpt=ckpt)
     return raws, pred_of(raws)
 
 
@@ -228,18 +235,18 @@ def main():
     tok, model = load_model(ACTIVE)
     good = mine(tok, model, rest)
     shots = shots_for(good)
-    good.to_csv("/kaggle/working/mined.csv", index=False)
+    good.to_csv(OUT + "/mined.csv", index=False)
     val = val[val["skill"].isin(WEAK)].copy()
-    val["raw"], val["pred"] = solve(tok, model, val, shots)
+    val["raw"], val["pred"] = solve(tok, model, val, shots, OUT + "/ck_val.json")
     print("VAL", round(accuracy(val), 4), flush=True)
     print("SKILLS", json.dumps(per_skill(val), ensure_ascii=False), flush=True)
-    val.to_csv("/kaggle/working/val_skill.csv", index=False)
+    val.to_csv(OUT + "/val_skill.csv", index=False)
     if not RUN_TEST:
         return
     t = time.time()
     test = test[test["skill"].isin(WEAK)].copy()
-    test["raw"], test["pred"] = solve(tok, model, test, shots)
-    test.to_csv("/kaggle/working/test_skill.csv", index=False)
+    test["raw"], test["pred"] = solve(tok, model, test, shots, OUT + "/ck_test.json")
+    test.to_csv(OUT + "/test_skill.csv", index=False)
     print("TEST_DONE", round(time.time() - t), flush=True)
 
 
