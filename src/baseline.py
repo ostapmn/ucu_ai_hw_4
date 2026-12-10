@@ -10,6 +10,7 @@ MODELS = {
     "gemma": "google/gemma-3/transformers/gemma-3-4b-it",
     "mamay": "INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0",
 }
+ACTIVE = ["mamay"]
 BATCH = 48
 MAX_NEW = 400
 
@@ -72,7 +73,7 @@ def main():
     rest, val = split_val(train)
     results = {}
     best = None
-    for name in MODELS:
+    for name in ACTIVE:
         tok, model, acc = run_val(name, val)
         results[name] = acc
         if best is None or acc > best[0]:
