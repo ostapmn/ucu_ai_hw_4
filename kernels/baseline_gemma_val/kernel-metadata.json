@@ -9,5 +9,8 @@
   "enable_internet": true,
   "competition_sources": [
     "ukrainian-school-math-slm-hw4-ucu-ai-2026"
+  ],
+  "model_sources": [
+    "google/gemma-3/transformers/gemma-3-4b-it/1"
   ]
 }

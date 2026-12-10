@@ -24,4 +24,6 @@ meta = {
     "enable_internet": True,
     "competition_sources": ["ukrainian-school-math-slm-hw4-ucu-ai-2026"],
 }
+if "gemma" in variant:
+    meta["model_sources"] = ["google/gemma-3/transformers/gemma-3-4b-it/1"]
 json.dump(meta, open(f"{out}/kernel-metadata.json", "w"), indent=2)
