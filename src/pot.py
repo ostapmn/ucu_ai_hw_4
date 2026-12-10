@@ -9,19 +9,25 @@ from llm import *
 
 ACTIVE = "mamay"
 RUN_TEST = True
-MAX_NEW = 200
+MAX_NEW = 160
+STOP = ["\n```"]
 
 HEADER = (
     "Ти розв'язуєш шкільні задачі з математики. Напиши короткий Python-код, який обчислює відповідь і друкує її через print. "
     "Використовуй Fraction з модуля fractions для дробів і Decimal з модуля decimal для десяткових чисел (десяткова кома в умові це крапка в коді). "
-    "Для остачі й цілочисельного ділення використовуй % і //. Друкуй лише число без одиниць виміру. Відповідай тільки кодом у блоці ```python.\n\n"
+    "Для остачі й цілочисельного ділення використовуй % і //. Друкуй лише число без одиниць виміру. Без коментарів і без пояснень. Відповідай тільки кодом у блоці ```python.\n\n"
 )
 
 EXAMPLES = (
     "Задача: Обчисли: 26,38 - 23,3\n```python\nfrom decimal import Decimal\nprint(Decimal('26.38') - Decimal('23.3'))\n```\n\n"
     "Задача: Знайди найбільший спільний дільник чисел 128 і 144.\n```python\nimport math\nprint(math.gcd(128, 144))\n```\n\n"
     "Задача: Округли число 465501 до тисяч.\n```python\nprint(round(465501 / 1000) * 1000)\n```\n\n"
-    "Задача: На складі було 603 стільці, а потім привезли ще 105 стільців. Скільки стільців стало на складі?\n```python\nprint(603 + 105)\n```\n\n"
+    "Задача: Знайди середнє арифметичне чисел 10, 14 і 21.\n```python\nfrom fractions import Fraction\nprint(Fraction(10 + 14 + 21, 3))\n```\n\n"
+    "Задача: Розв'яжи рівняння: x : 4 = 15\n```python\nprint(15 * 4)\n```\n\n"
+    "Задача: Запиши в кілограмах: 3 ц 5 кг.\n```python\nprint(3 * 100 + 5)\n```\n\n"
+    "Задача: Переведи 2400 с у хвилини.\n```python\nprint(2400 // 60)\n```\n\n"
+    "Задача: Виділи цілу частину неправильного дробу 17/5.\n```python\nprint(17 // 5)\n```\n\n"
+    "Задача: Яхта пливе рівномірно й долає 70 км за 5 год. Знайди швидкість руху в км/год.\n```python\nprint(70 // 5)\n```\n\n"
     "Задача: Скороти дріб 140/200 повністю. Який чисельник має скорочений дріб?\n```python\nfrom fractions import Fraction\nprint(Fraction(140, 200).numerator)\n```\n\n"
 )
 
@@ -34,8 +40,9 @@ def make_prompt(statement):
 
 def code_of(raw):
     m = re.search(r"```python\s*(.*?)```", raw, re.S)
-    code = m.group(1) if m else raw.split("```")[0]
-    return code.strip()
+    if m:
+        return m.group(1).strip()
+    return re.sub(r"^```python\s*", "", raw.strip()).split("```")[0].strip()
 
 
 def run_code(code):
@@ -48,7 +55,7 @@ def run_code(code):
 
 
 def solve(tok, model, statements):
-    raws = generate(tok, model, [make_prompt(s) for s in statements], MAX_NEW)
+    raws = generate(tok, model, [make_prompt(s) for s in statements], MAX_NEW, stop=STOP)
     return raws, [run_code(code_of(r)) for r in raws]
 
 

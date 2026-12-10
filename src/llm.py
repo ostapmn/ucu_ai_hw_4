@@ -30,7 +30,7 @@ def chat_text(tok, content):
     return tok.apply_chat_template([{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True)
 
 
-def generate(tok, model, contents, max_new, batch=BATCH):
+def generate(tok, model, contents, max_new, batch=BATCH, stop=None):
     texts = [chat_text(tok, c) for c in contents]
     order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
     outs = [None] * len(texts)
@@ -38,7 +38,7 @@ def generate(tok, model, contents, max_new, batch=BATCH):
         idx = order[start:start + batch]
         enc = tok([texts[i] for i in idx], return_tensors="pt", padding=True, add_special_tokens=False).to("cuda:0")
         with torch.no_grad():
-            gen = model.generate(**enc, max_new_tokens=max_new, do_sample=False)
+            gen = model.generate(**enc, max_new_tokens=max_new, do_sample=False, stop_strings=stop, tokenizer=tok if stop else None)
         dec = tok.batch_decode(gen[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
         for i, d in zip(idx, dec):
             outs[i] = d
