@@ -10,11 +10,12 @@ ACTIVE = "mamay"
 RUN_TEST = True
 WEAK = ["D-MUL10", "F-MIXED", "F-REDUCE", "P-PCT", "U-LEN", "U-MASS"]
 N = 5
+SAMPLE_BATCH = 3
 
 
 def vote_rows(tok, model, df, shots, ckpt):
     prompts = [make_prompt(r.statement, examples=shots.get(r.skill)) for r in df.itertuples()]
-    raws = sample(tok, model, prompts, MAX_NEW, N, batch=POT_BATCH, ckpt=ckpt)
+    raws = sample(tok, model, prompts, MAX_NEW, N, batch=SAMPLE_BATCH, ckpt=ckpt)
     return [json.dumps([run_code(code_of(x)) for x in row], ensure_ascii=False) for row in raws]
 
 
