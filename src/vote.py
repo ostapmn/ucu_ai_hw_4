@@ -21,6 +21,7 @@ def value(x):
 
 
 def choose(greedy, samples):
+    greedy = c.canonical(greedy) if greedy else greedy
     votes = Counter()
     form = {}
     for x in [greedy] * 2 + samples:
@@ -38,6 +39,7 @@ def choose(greedy, samples):
 
 base = read(BASE).set_index("id")
 smp = read(SAMPLES).set_index("id")
+base["pred"] = base["pred"].map(lambda x: c.canonical(x) if x else x)
 base["voted"] = [choose(r.pred, [c.canonical(x) if x else "" for x in json.loads(smp.loc[i, "samples"])]) if i in smp.index else r.pred for i, r in base.iterrows()]
 base.reset_index().to_csv(OUT, index=False)
 if "answer" in base:
