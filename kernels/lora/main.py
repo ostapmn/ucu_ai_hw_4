@@ -264,6 +264,7 @@ import sys
 import time
 
 
+subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "-q", "torchao"])
 try:
     import peft
 except ImportError:

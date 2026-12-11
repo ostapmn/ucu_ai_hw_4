@@ -10,6 +10,7 @@ from llm import *
 from pot_lib import *
 from shots import *
 
+subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "-q", "torchao"])
 try:
     import peft
 except ImportError:
