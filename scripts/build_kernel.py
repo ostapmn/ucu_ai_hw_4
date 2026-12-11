@@ -13,6 +13,7 @@ body = strip(source)
 common = strip("\n\n".join(open(f"{root}/src/{m}.py").read() for m in mods))
 body = body.replace("RUN_TEST = True", "RUN_TEST = False") if "_val" in variant else body
 body = body.replace('ACTIVE = ["mamay"]', 'ACTIVE = ["gemma"]').replace('ACTIVE = "mamay"', 'ACTIVE = "gemma"') if "gemma" in variant else body
+body = body.replace("SMOKE = False", "SMOKE = True") if "_smoke" in variant else body
 m = re.search(r"_p(\d)$", variant)
 body = body.replace("PART = 0\nPARTS = 1", f"PART = {m.group(1)}\nPARTS = 3") if m else body
 out = f"{root}/kernels/{variant}"
